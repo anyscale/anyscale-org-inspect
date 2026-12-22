@@ -11,10 +11,9 @@ The default scope. The data below is made up; IDs are shortened.
 ## What the skill runs
 
 1. `anyscale auth show`: the identity is an org owner, so coverage is the whole org.
-2. Step 2a: clouds, projects, and the jobs, services and workspaces in running states, all with `--max-items 100000 --include-all-users --include-archived`.
-3. `jobs.json` fails with `'entrypoint' cannot be empty.`, so step 2a prints `NEXT` and the skill runs the **Job list fallback**.
-4. Step 3: one service list per cloud, to fill in clouds.
-5. Step 4: counts, the running table and "needs attention".
+2. `scripts/collect.sh running`: clouds, projects, and the jobs, services and workspaces in running states, all with `--max-items 100000 --include-all-users --include-archived`. `jobs.json` fails with `'entrypoint' cannot be empty.`, so it runs the job list fallback automatically.
+3. `scripts/enrich.py <OUT>`: one service list per cloud, to fill in clouds. Creators are skipped because the fallback already has them.
+4. `scripts/summarize.py <OUT>`: counts, the running table and "needs attention".
 
 ```text
 ok    clouds.json
@@ -22,9 +21,11 @@ ok    projects.json
 FAIL  jobs.json:     "error": {
 ok    workspaces.json
 ok    services.json
-NEXT  jobs.json hit the empty-entrypoint bug: run 'Job list fallback' from this folder
+NOTE  job list hit the empty-entrypoint bug; using the API fallback
 ok    jobs.json (4 jobs via API fallback, 2 with an empty entrypoint)
-Mapped 3 jobs and services to clouds
+OUT=/tmp/anyscale-org-inspect/20261222T170619Z
+ok    cloud_by_id.json (7 jobs and services mapped to clouds)
+skip  jobs_with_creator.json (jobs.json from the fallback already has creators)
 ```
 
 ## Report

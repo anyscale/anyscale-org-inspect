@@ -12,7 +12,7 @@ anyscale workspace_v2 list -s ERRORED --no-interactive --max-items 100000 --page
 
 ## "What has bob@example.com got running?"
 
-The skill collects running workloads (step 2a), then filters `services.json` on `creator`, `workspaces.json` on `creator_email` and the jobs on their creator.
+The skill runs `collect.sh running` and `enrich.py`, then filters `services.json` on `creator`, `workspaces.json` on `creator_email` and the jobs on their creator.
 
 > bob@example.com has **1 job, 0 services and 2 workspaces** running, all on aws-us-west-2.
 
@@ -26,7 +26,7 @@ anyscale job list --v2 --include-all-users --include-archived -s FAILED \
 
 > 9 jobs failed since 2026-12-21. 6 of them are in data-eng.
 
-If this hits the empty-entrypoint bug, the skill sets `scope.txt` to `all`, runs the **Job list fallback** and filters its `jobs.json` on state `FAILED` and `status_updated_at`.
+If this hits the empty-entrypoint bug, the skill runs `collect.sh all`, whose job list fallback writes `jobs.json`, and filters its `jobs.json` on state `FAILED` and `status_updated_at`.
 
 ## "Who has access to the prod cloud?"
 

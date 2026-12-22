@@ -1,15 +1,19 @@
 """Write jobs.json when `anyscale job list` fails with "'entrypoint' cannot be empty."
 
+Usage: jobs_fallback.py <output-folder>
+
 Reads the same list API the SDK uses but skips the SDK's per-job model check, so one
-malformed job no longer breaks the whole listing. Run it from the output folder.
+malformed job no longer breaks the whole listing. Follows the scope in scope.txt and
+fills in each job's cloud and creator. collect.sh runs it automatically when needed.
 Only named fields are copied: the raw records carry a `token` that must not be saved.
 """
-import json, os
+import json, os, sys
 import anyscale
 from anyscale._private.anyscale_client import AnyscaleClient
 from anyscale.client.openapi_client.models import ArchiveStatus
 from anyscale.job._private.job_sdk import HA_JOB_STATE_TO_JOB_STATE, _normalize_state_filter
 
+os.chdir(sys.argv[1] if len(sys.argv) > 1 else ".")
 running_only = not os.path.exists("scope.txt") or open("scope.txt").read().strip() == "running"
 names = lambda f: {x["id"]: x["name"] for x in json.load(open(f))} if os.path.exists(f) else {}
 clouds, projects = names("clouds.json"), names("projects.json")

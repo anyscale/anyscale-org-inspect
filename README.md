@@ -54,6 +54,16 @@ what workspaces has alice@example.com got running?
 | One state, such as "errored workspaces" | Exactly that state |
 | One question | The targeted command for it, without a full collection |
 
+Under the hood the skill runs three bundled scripts, so the steps are the same every time:
+
+```bash
+bash scripts/collect.sh running        # or: all  -> prints OUT=<folder>
+python3 scripts/enrich.py <OUT>          # clouds for jobs and services, job creators
+python3 scripts/summarize.py <OUT>       # counts, running table, needs attention
+```
+
+You can run them yourself without Claude. They need only the `anyscale` CLI and a login.
+
 Every report starts with the identity used, the org, the time and the coverage, and ends with a **Gaps** section listing anything that failed or was skipped. Raw JSON goes to `$TMPDIR/anyscale-org-inspect/<UTC timestamp>/`, so you can check the numbers.
 
 See [`examples/`](examples/) for full sample sessions:
@@ -75,19 +85,26 @@ See [`examples/`](examples/) for full sample sessions:
 
 | Problem | Symptom | What the skill does |
 |---|---|---|
-| A job with an empty entrypoint anywhere in the org | `anyscale job list` and `anyscale.job.list()` fail for the whole org with `'entrypoint' cannot be empty.` | Step 2 prints `NEXT`. The **Job list fallback** reads the same list API without the SDK's model check, writes `jobs.json` with the cloud and creator filled in, and reports how many jobs have an empty entrypoint. The script is also in [`scripts/jobs_fallback.py`](scripts/jobs_fallback.py). |
-| zsh doesn't split unquoted variables | `Error: No such option: --no-interactive --max-items ...` | The flags are kept in an array, `B=(...)`, and expanded as `"${B[@]}"`, which works in bash and zsh. |
-| The skill loader replaces positional variables (dollar sign plus a digit) with the skill's arguments | With `/anyscale-org-inspect pdf report`, every output file was named `report` | The helper functions use no positional variables. |
+| A job with an empty entrypoint anywhere in the org | `anyscale job list` and `anyscale.job.list()` fail for the whole org with `'entrypoint' cannot be empty.` | `collect.sh` detects it and runs [`scripts/jobs_fallback.py`](scripts/jobs_fallback.py), which reads the same list API without the SDK's model check, writes `jobs.json` with the cloud and creator filled in, and reports how many jobs have an empty entrypoint. |
+| One service or schedule referring to a deleted image or compute config | `service list` or `schedule list` fails for every state with `Failed to get image URI for ID ...` or `Failed to get compute config for ID ...` | Not worked around yet. `collect.sh` shows the CLI's own error, so the report can name the broken ID under Gaps. Running-only lists often still work. |
+| zsh doesn't split unquoted variables | `Error: No such option: --no-interactive --max-items ...` | The scripts run under `#!/usr/bin/env bash` whatever the user's shell is. |
+| The skill loader replaces positional variables (dollar sign plus a digit) in `SKILL.md` with the skill's arguments | With `/anyscale-org-inspect pdf report`, every output file was named `report` | All shell code lives in `scripts/`, where the loader never substitutes anything. `SKILL.md` contains no positional variables. |
 
 ## Repository layout
 
 ```text
-SKILL.md                 the skill: rules, collection scripts, summary, report format
-scripts/jobs_fallback.py the job-list fallback, also inlined in SKILL.md
-examples/                sample sessions with made-up data
+SKILL.md                    workflow, rules, report format, one-off commands (read when the skill triggers)
+scripts/
+  collect.sh                collect a running or full snapshot into a new folder; prints OUT=<folder>
+  jobs_fallback.py          list jobs from the API when `job list` hits the empty-entrypoint bug
+  enrich.py                 clouds for jobs and services, job creators, compute configs
+  summarize.py              counts, breakdowns, running table, needs attention
+references/
+  data-model.md             fields in each JSON file, state mappings, CLI list defaults (read on demand)
+examples/                   sample sessions with made-up data
 ```
 
-`SKILL.md` is self-contained. It inlines every script, so the skill still works where only that file is synced.
+This follows the usual skill layout. `SKILL.md` stays short and is loaded when the skill triggers. Scripts are run, not read, so they cost no context. `references/` is read only when a question needs it. Install the whole folder: a copy of `SKILL.md` alone won't find its scripts.
 
 ## Related skills
 
@@ -96,8 +113,9 @@ examples/                sample sessions with made-up data
 
 ## Contributing
 
-Keep the skill read-only. Before opening a PR, run the step 2a, fallback, step 3 and step 4 blocks from `SKILL.md` in both bash and zsh against an org you can read, and check that no block contains a positional variable:
+Keep the skill read-only. Put new deterministic steps in `scripts/` rather than inline in `SKILL.md`. Before opening a PR, run `collect.sh running` and `collect.sh all`, then `enrich.py` and `summarize.py`, against an org you can read. Then check that no tokens were saved and that `SKILL.md` has no positional variables:
 
 ```bash
-grep -n '\$[0-9]' SKILL.md   # must print nothing
+grep -n '\$[0-9]' SKILL.md                          # must print nothing
+grep -rl 'query_auth_token\|"token"' <OUT>            # must print nothing
 ```

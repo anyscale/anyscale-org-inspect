@@ -1,6 +1,6 @@
 # Example 2: full inventory audit
 
-Asking for "all", "audit", "full inventory", "failed" or "history" switches the skill to step 2b. The data below is made up.
+Asking for "all", "audit", "full inventory", "failed" or "history" switches the skill to the full inventory (`collect.sh all`). The data below is made up.
 
 ## Prompt
 
@@ -10,7 +10,7 @@ Asking for "all", "audit", "full inventory", "failed" or "history" switches the 
 
 ## What the skill runs
 
-Step 2b collects every state and archived item, plus schedules, job queues, users, service accounts, user groups, invitations, permissions, images, resource quotas, machine pools and the scheduler. Beta commands that aren't enabled for the org fail and are listed under Gaps:
+`scripts/collect.sh all` collects every state and archived item, plus schedules, job queues, users, service accounts, user groups, invitations, permissions, images, resource quotas, machine pools and the scheduler. Beta commands that aren't enabled for the org fail and are listed under Gaps:
 
 ```text
 ok    clouds.json
