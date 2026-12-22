@@ -63,28 +63,30 @@ anyscale auth show
 
 ## Step 2a: Collect running workloads (default, one shell call)
 
-Run each step-2 script as a single command; shell variables don't carry over between calls. Each failure is logged and the script keeps going.
+Run each step-2 script as a single command; shell variables don't carry over between calls. Each failure is logged and the script keeps going. The scripts work in bash and zsh. They avoid positional shell variables (dollar sign plus a digit), because the skill loader replaces those with the skill's arguments.
 
 ```bash
 anyscale auth show 2>&1 | grep -q "Not authenticated" && { echo "Not logged in: ask the user to run 'anyscale login'"; exit 1; }
 OUT="${TMPDIR:-/tmp}/anyscale-org-inspect/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$OUT" && cd "$OUT" || exit 1
 echo "Writing to $OUT"; echo running > scope.txt
-B="--no-interactive --max-items 100000 --page-size 50 -o json"
-why() { m=$(grep -iE "error|fail|forbidden|denied|permission|not found" "$1" | tail -n 2 | tr '\n' ' '); echo "${m:-$(tail -c 200 "$1" | tr '\n' ' ')}"; }
-run() {  # run <file> <command...>: save stdout, log failures, keep going
-  f="$1"; shift
+B=(--no-interactive --max-items 100000 --page-size 50 -o json)  # an array, so zsh splits it too
+why() { m=$(grep -iE "error|fail|forbidden|denied|permission|not found" "$f.err" | tail -n 2 | tr '\n' ' '); echo "${m:-$(tail -c 200 "$f.err" | tr '\n' ' ')}"; }
+run() {  # run <file> <command...>: save stdout to <file>, log failures, keep going
+  for f; do break; done; shift  # f = first argument
   if "$@" > "$f" 2> "$f.err" && [ -s "$f" ]; then echo "ok    $f"; rm -f "$f.err"
-  else echo "FAIL  $f: $(why "$f.err")"; rm -f "$f"; fi
+  else echo "FAIL  $f: $(why)"; rm -f "$f"; fi
 }
-run clouds.json      anyscale cloud list $B
-run projects.json    anyscale project list $B
-run jobs.json        anyscale job list --v2 --include-all-users --include-archived -s STARTING -s RUNNING $B
-run workspaces.json  anyscale workspace_v2 list -s STARTING -s RUNNING -s UPDATING $B
-anyscale service list --include-archived -s STARTING -s RUNNING -s UPDATING -s ROLLING_OUT -s ROLLING_BACK -s UNHEALTHY $B 2> services.json.err \
+run clouds.json      anyscale cloud list "${B[@]}"
+run projects.json    anyscale project list "${B[@]}"
+run jobs.json        anyscale job list --v2 --include-all-users --include-archived -s STARTING -s RUNNING "${B[@]}"
+run workspaces.json  anyscale workspace_v2 list -s STARTING -s RUNNING -s UPDATING "${B[@]}"
+anyscale service list --include-archived -s STARTING -s RUNNING -s UPDATING -s ROLLING_OUT -s ROLLING_BACK -s UNHEALTHY "${B[@]}" 2> services.json.err \
   | python3 -c 'import json,sys; d=json.load(sys.stdin); [s.pop("query_auth_token",None) for s in d]; json.dump(d,sys.stdout,indent=1)' 2>/dev/null \
   > services.json && { echo "ok    services.json"; rm -f services.json.err; } \
-  || { echo "FAIL  services.json: $(why services.json.err)"; rm -f services.json; }
+  || { f=services.json; echo "FAIL  services.json: $(why)"; rm -f services.json; }
+[ -f jobs.json ] || ! grep -q "entrypoint' cannot be empty" jobs.json.err 2>/dev/null \
+  || echo "NEXT  jobs.json hit the empty-entrypoint bug: run 'Job list fallback' from this folder"
 python3 - <<'EOF'
 import glob, json
 for f in sorted(glob.glob("*.json")):
@@ -102,33 +104,35 @@ anyscale auth show 2>&1 | grep -q "Not authenticated" && { echo "Not logged in: 
 OUT="${TMPDIR:-/tmp}/anyscale-org-inspect/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$OUT" && cd "$OUT" || exit 1
 echo "Writing to $OUT"; echo all > scope.txt
-B="--no-interactive --max-items 100000 --page-size 50 -o json"
-why() { m=$(grep -iE "error|fail|forbidden|denied|permission|not found" "$1" | tail -n 2 | tr '\n' ' '); echo "${m:-$(tail -c 200 "$1" | tr '\n' ' ')}"; }
-run() {  # run <file> <command...>: save stdout, log failures, keep going
-  f="$1"; shift
+B=(--no-interactive --max-items 100000 --page-size 50 -o json)  # an array, so zsh splits it too
+why() { m=$(grep -iE "error|fail|forbidden|denied|permission|not found" "$f.err" | tail -n 2 | tr '\n' ' '); echo "${m:-$(tail -c 200 "$f.err" | tr '\n' ' ')}"; }
+run() {  # run <file> <command...>: save stdout to <file>, log failures, keep going
+  for f; do break; done; shift  # f = first argument
   if "$@" > "$f" 2> "$f.err" && [ -s "$f" ]; then echo "ok    $f"; rm -f "$f.err"
-  else echo "FAIL  $f: $(why "$f.err")"; rm -f "$f"; fi
+  else echo "FAIL  $f: $(why)"; rm -f "$f"; fi
 }
 # Org shape
-run clouds.json             anyscale cloud list $B
-run projects.json           anyscale project list $B
+run clouds.json             anyscale cloud list "${B[@]}"
+run projects.json           anyscale project list "${B[@]}"
 # Workloads
-run jobs.json               anyscale job list --v2 --include-all-users --include-archived $B
-run workspaces.json         anyscale workspace_v2 list $B
-run schedules.json          anyscale schedule list --v2 --include-all-users $B
-run job_queues.json         anyscale job-queue list --include-all-users $B
-anyscale service list --include-archived $B 2> services.json.err \
+run jobs.json               anyscale job list --v2 --include-all-users --include-archived "${B[@]}"
+run workspaces.json         anyscale workspace_v2 list "${B[@]}"
+run schedules.json          anyscale schedule list --v2 --include-all-users "${B[@]}"
+run job_queues.json         anyscale job-queue list --include-all-users "${B[@]}"
+anyscale service list --include-archived "${B[@]}" 2> services.json.err \
   | python3 -c 'import json,sys; d=json.load(sys.stdin); [s.pop("query_auth_token",None) for s in d]; json.dump(d,sys.stdout,indent=1)' 2>/dev/null \
   > services.json && { echo "ok    services.json"; rm -f services.json.err; } \
-  || { echo "FAIL  services.json: $(why services.json.err)"; rm -f services.json; }
+  || { f=services.json; echo "FAIL  services.json: $(why)"; rm -f services.json; }
+[ -f jobs.json ] || ! grep -q "entrypoint' cannot be empty" jobs.json.err 2>/dev/null \
+  || echo "NEXT  jobs.json hit the empty-entrypoint bug: run 'Job list fallback' from this folder"
 # People and access (owner-level; collaborators may get permission errors)
-run users.json              anyscale user list $B
+run users.json              anyscale user list "${B[@]}"
 run service_accounts.json   anyscale service-account list --max-items 100000 -o json
 run user_groups.json        anyscale user-group list --max-items 50 -o json
 run invitations.json        anyscale organization-invitation list -o json
 run permissions.json        anyscale user list-permissions --output-format json
 # Images, quotas and capacity
-run images.json             anyscale image list --include-archived $B
+run images.json             anyscale image list --include-archived "${B[@]}"
 run resource_quotas.json    anyscale resource-quota list --max-items 1000 -o json
 run machine_pools.json      anyscale machine-pool list -o json
 run scheduler_overview.json anyscale scheduler overview -o json
@@ -138,6 +142,57 @@ import glob, json
 for f in sorted(glob.glob("*.json")):
     d = json.load(open(f))
     print(f"{len(d) if isinstance(d, list) else 'doc':>7}  {f}")
+EOF
+```
+
+### Job list fallback
+
+Some orgs contain a job with an empty entrypoint, for example one created outside the CLI. The CLI and the SDK both reject it while building their job model, so `job list` and `anyscale.job.list()` fail for the whole org with `'entrypoint' cannot be empty.` Step 2 prints `NEXT` when this happens. Then run the script below from the output folder. It reads the same list API without that check, follows `scope.txt`, and writes `jobs.json` with the cloud and creator already filled in. It copies named fields only, because the raw records include a `token`. Mention the fallback, and the number of jobs with an empty entrypoint, under Gaps.
+
+The same script is in this skill's repo as `scripts/jobs_fallback.py`.
+
+```bash
+python3 - <<'EOF'
+import json, os
+import anyscale
+from anyscale._private.anyscale_client import AnyscaleClient
+from anyscale.client.openapi_client.models import ArchiveStatus
+from anyscale.job._private.job_sdk import HA_JOB_STATE_TO_JOB_STATE, _normalize_state_filter
+
+running_only = not os.path.exists("scope.txt") or open("scope.txt").read().strip() == "running"
+names = lambda f: {x["id"]: x["name"] for x in json.load(open(f))} if os.path.exists(f) else {}
+clouds, projects = names("clouds.json"), names("projects.json")
+try:
+    emails = {u.user_id: u.email for u in anyscale.user.list()}
+except Exception as e:  # collaborators may not be allowed to list users
+    print(f"user emails unavailable: {e}"); emails = {}
+
+client, jobs, token = AnyscaleClient(), [], None
+states = _normalize_state_filter(["STARTING", "RUNNING"]) if running_only else None
+while True:
+    page = client.list_jobs(state_filter=states, archive_status=ArchiveStatus.ALL, count=50, paging_token=token)
+    for job in page.results:
+        d = job.to_dict()
+        state = d.get("state") or {}
+        ha_state = state.get("current_state")
+        jobs.append({
+            "id": d["id"], "name": d["name"],
+            "state": str(getattr(HA_JOB_STATE_TO_JOB_STATE.get(ha_state), "value", "UNKNOWN")),
+            "backend_state": ha_state,
+            "project": projects.get(d.get("project_id")),
+            "cloud": clouds.get(d.get("cloud_id"), d.get("cloud_id")),
+            "creator": (d.get("creator") or {}).get("email") or emails.get(d.get("creator_id"), d.get("creator_id")),
+            "created_at": str(d.get("created_at") or ""),
+            "status_updated_at": str(state.get("state_transitioned_at") or d.get("status_updated_at") or ""),
+            "archived": bool(d.get("archived_at")),
+            "entrypoint_empty": not (d.get("config") or {}).get("entrypoint"),
+        })
+    token = page.metadata.next_paging_token
+    if not token:
+        break
+json.dump(jobs, open("jobs.json", "w"), indent=1)
+print(f"ok    jobs.json ({len(jobs)} jobs via API fallback, "
+      f"{sum(j['entrypoint_empty'] for j in jobs)} with an empty entrypoint)")
 EOF
 ```
 
@@ -161,6 +216,8 @@ LISTS = {
     "service": ["anyscale", "service", "list",
                 *states("STARTING", "RUNNING", "UPDATING", "ROLLING_OUT", "ROLLING_BACK", "UNHEALTHY")],
 }
+if os.path.exists("jobs.json") and any("cloud" in j for j in json.load(open("jobs.json"))):
+    del LISTS["job"]  # the job list fallback already filled in clouds
 cloud_of = {}
 for cloud in json.load(open("clouds.json")):
     for kind, cmd in LISTS.items():
@@ -195,7 +252,7 @@ print(f"{len(configs)} compute configs")
 EOF
 ```
 
-**Job creators.** The job list output has no creator. For a few jobs, run `anyscale job status --id <id> -o json` and read `creator_id`, then match it against `users.json`. For many jobs, use the Python SDK that comes with the CLI:
+**Job creators.** The job list output has no creator. For a few jobs, run `anyscale job status --id <id> -o json` and read `creator_id`, then match it against `users.json`. For many jobs, use the Python SDK that comes with the CLI. Skip this if the job list fallback ran, because its `jobs.json` already has creators; the SDK call fails the same way.
 
 ```bash
 python3 - <<'EOF'
@@ -269,8 +326,8 @@ breakdown("Jobs by project", jobs, lambda j: j.get("project") or "default")
 breakdown("Services by project", services, lambda s: s.get("project"))
 breakdown("Workspaces by project", workspaces, lambda w: projects.get(w.get("project_id"), w.get("project_id")))
 breakdown("Workspaces by cloud", workspaces, lambda w: clouds.get(w.get("cloud_id"), w.get("cloud_id")))
-if cloud_of:
-    breakdown("Jobs by cloud", jobs, lambda j: cloud_of.get(j["id"]))
+if cloud_of or any("cloud" in j for j in jobs):
+    breakdown("Jobs by cloud", jobs, lambda j: cloud_of.get(j["id"]) or j.get("cloud"))
     breakdown("Services by cloud", services, lambda s: cloud_of.get(s["id"]))
 breakdown("Services by owner", services, lambda s: s.get("creator"))
 breakdown("Workspaces by owner", workspaces, lambda w: w.get("creator_email"))
@@ -278,7 +335,8 @@ breakdown("Workspaces by owner", workspaces, lambda w: w.get("creator_email"))
 rows = []  # one row per running workload
 for j in jobs:
     if j.get("state") in LIVE["job"]:
-        rows.append(("job", j, j.get("project") or "default", cloud_of.get(j["id"]), creator_of.get(j["id"]),
+        rows.append(("job", j, j.get("project") or "default", cloud_of.get(j["id"]) or j.get("cloud"),
+                     creator_of.get(j["id"]) or j.get("creator"),
                      days_since(j.get("status_updated_at") or j.get("created_at"))))
 for s in services:
     if s.get("state") in LIVE["service"]:
