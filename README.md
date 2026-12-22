@@ -24,11 +24,23 @@ How much it sees depends on your role. An org **owner** sees everything. A **col
 
 ## Install
 
-**Claude Code (personal):**
+**Claude Code (personal):** use either option. The repo is internal, so you need to be signed in to GitHub as a member of the anyscale org.
+
+Option 1, the GitHub CLI over HTTPS. This works anywhere `gh auth status` shows you're logged in and needs no SSH setup:
+
+```bash
+gh repo clone anyscale/anyscale-org-inspect ~/.claude/skills/anyscale-org-inspect
+```
+
+Option 2, git over SSH. This needs an SSH key added to your GitHub account:
 
 ```bash
 git clone git@github.com:anyscale/anyscale-org-inspect.git ~/.claude/skills/anyscale-org-inspect
 ```
+
+If SSH fails with `Host key verification failed.`, your machine doesn't trust github.com yet. Run `ssh -T git@github.com` once, check the fingerprint against [GitHub's published keys](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints) and accept it, or use option 1.
+
+To update later, run `git -C ~/.claude/skills/anyscale-org-inspect pull`.
 
 **Claude Code (one project):** clone into `<project>/.claude/skills/anyscale-org-inspect`.
 
